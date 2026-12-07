@@ -10,7 +10,7 @@ const inter = Inter({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -26,7 +26,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="min-h-screen bg-[#F7F7F5] text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white">
+      <body
+        suppressHydrationWarning
+        className="min-h-screen bg-[#F7F7F5] text-zinc-900 antialiased selection:bg-zinc-900 selection:text-white"
+      >
         {children}
       </body>
     </html>

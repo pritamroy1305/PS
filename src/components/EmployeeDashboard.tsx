@@ -3,8 +3,13 @@
 import { useState, useEffect, useMemo } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 import type { Employee, Review, UserSession } from "@/lib/types";
-import { fetchEmployeeReviews, fetchEmployees } from "@/lib/supabase";
-import { formatMonth, reviewAverage, scoreBadgeClass } from "@/lib/scores";
+import { fetchEmployeeById, fetchEmployeeReviews } from "@/lib/supabase";
+import {
+  formatMonth,
+  reviewAverage,
+  roundOneDecimal,
+  scoreBadgeClass,
+} from "@/lib/scores";
 import { TopBar } from "./TopBar";
 import { ScoreChart } from "./ScoreChart";
 import { ReviewTimeline } from "./ReviewTimeline";
@@ -31,17 +36,19 @@ export function EmployeeDashboard({
       setLoading(true);
       setError(null);
       try {
-        const [allEmployees, empReviews] = await Promise.all([
-          fetchEmployees(),
+        const [empProfile, empReviews] = await Promise.all([
+          fetchEmployeeById(user.id),
           fetchEmployeeReviews(user.id),
         ]);
         if (!active) return;
-        setProfile(allEmployees.find((e) => e.id === user.id) ?? null);
+        setProfile(empProfile);
         setReviews(empReviews);
       } catch (err) {
         if (!active) return;
         setError(
-          err instanceof Error ? err.message : "Could not load your check-in history."
+          err instanceof Error
+            ? err.message
+            : "Could not load your check-in history."
         );
       } finally {
         if (active) setLoading(false);
@@ -61,11 +68,10 @@ export function EmployeeDashboard({
     const recentThree = sorted.slice(0, 3);
     const threeMonthAvg =
       recentThree.length > 0
-        ? Math.round(
-            (recentThree.reduce((sum, r) => sum + reviewAverage(r), 0) /
-              recentThree.length) *
-              10
-          ) / 10
+        ? roundOneDecimal(
+            recentThree.reduce((sum, r) => sum + reviewAverage(r), 0) /
+              recentThree.length
+          )
         : null;
 
     return {
@@ -143,6 +149,7 @@ export function EmployeeDashboard({
           <div className="space-y-6">
             <ScoreChart reviews={reviews} />
             <ReviewTimeline
+              key={user.id}
               employeeId={user.id}
               reviews={reviews}
               viewerRole="employee"

@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
-import type { Review, UserRole } from "@/lib/types";
+import type { Review, TrendSummaryResult, UserRole } from "@/lib/types";
 import {
   DIMENSIONS,
+  formatDelta,
   formatMonth,
   formatShortDate,
   reviewAverage,
   scoreBadgeClass,
+  scoreBarClass,
+  scoreDelta,
 } from "@/lib/scores";
 
 interface ReviewTimelineProps {
@@ -27,35 +30,44 @@ export function ReviewTimeline({
   const [summary, setSummary] = useState<string | null>(null);
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [summaryError, setSummaryError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
-  // Clear summary when switching to another employee
   useEffect(() => {
-    setSummary(null);
-    setSummaryError(null);
-  }, [employeeId]);
+    return () => abortRef.current?.abort();
+  }, []);
 
   const sorted = [...reviews].sort((a, b) =>
     b.review_month.localeCompare(a.review_month)
   );
 
   async function handleGenerateTrend() {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setSummaryLoading(true);
     setSummaryError(null);
     try {
       const res = await fetch("/api/ai/trend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ employeeId, viewerRole }),
       });
-      const data = (await res.json()) as { summary?: string; error?: string };
+      const data = (await res.json()) as Partial<TrendSummaryResult> & {
+        error?: string;
+      };
       if (!res.ok) throw new Error(data.error || "Could not summarize trend.");
       setSummary(data.summary ?? null);
     } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") return;
       setSummaryError(
         err instanceof Error ? err.message : "Could not generate summary."
       );
     } finally {
-      setSummaryLoading(false);
+      if (!controller.signal.aborted) {
+        setSummaryLoading(false);
+      }
     }
   }
 
@@ -124,9 +136,7 @@ export function ReviewTimeline({
         {sorted.map((review, index) => {
           const avg = reviewAverage(review);
           const prev = sorted[index + 1];
-          const delta = prev
-            ? Math.round((avg - reviewAverage(prev)) * 10) / 10
-            : null;
+          const delta = prev ? scoreDelta(avg, reviewAverage(prev)) : null;
 
           return (
             <li key={review.id} className="relative">
@@ -138,8 +148,8 @@ export function ReviewTimeline({
               />
 
               <article className="rounded-lg border border-stone-200 bg-white p-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
                     <h4 className="text-sm font-semibold text-zinc-900">
                       {formatMonth(review.review_month, "long")}
                     </h4>
@@ -149,14 +159,14 @@ export function ReviewTimeline({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     {delta !== null && delta !== 0 && (
                       <span
                         className={`font-mono text-xs font-medium tabular-nums ${
                           delta > 0 ? "text-emerald-700" : "text-rose-700"
                         }`}
                       >
-                        {delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)}
+                        {formatDelta(delta)}
                       </span>
                     )}
                     <span
@@ -191,13 +201,7 @@ export function ReviewTimeline({
                         </div>
                         <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-stone-200">
                           <div
-                            className={`h-full rounded-full ${
-                              val >= 4
-                                ? "bg-emerald-600"
-                                : val === 3
-                                  ? "bg-amber-500"
-                                  : "bg-rose-600"
-                            }`}
+                            className={`h-full rounded-full ${scoreBarClass(val)}`}
                             style={{ width: `${(val / 5) * 100}%` }}
                           />
                         </div>

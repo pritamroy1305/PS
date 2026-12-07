@@ -37,6 +37,6 @@ export const ALL_ACCOUNTS: UserSession[] = [MANAGER_ACCOUNT, ...EMPLOYEE_ACCOUNT
 
 export function authenticateUser(email: string, password: string): UserSession | null {
   const normalized = email.trim().toLowerCase();
-  if (password.trim() !== DEMO_PASSWORD) return null;
+  if (password !== DEMO_PASSWORD) return null;
   return ALL_ACCOUNTS.find((u) => u.email.toLowerCase() === normalized) ?? null;
 }

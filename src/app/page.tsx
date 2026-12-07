@@ -1,39 +1,46 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useSyncExternalStore } from "react";
 import type { UserSession } from "@/lib/types";
+import { ALL_ACCOUNTS } from "@/lib/users";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { LoginScreen } from "@/components/LoginScreen";
 import { ManagerDashboard } from "@/components/ManagerDashboard";
 import { EmployeeDashboard } from "@/components/EmployeeDashboard";
 
-const SESSION_KEY = "crystal_people_session";
+const SESSION_KEY = "crystal_people_user_id";
+const SESSION_EVENT = "crystal_people_session_change";
+
+// Subscribe to localStorage changes (same tab via custom event, other tabs via "storage")
+function subscribeToUserId(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(SESSION_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(SESSION_EVENT, onChange);
+  };
+}
+
+function getStoredUserId(): string | null {
+  return window.localStorage.getItem(SESSION_KEY);
+}
 
 export default function HomePage() {
-  const [user, setUser] = useState<UserSession | null>(null);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(SESSION_KEY);
-      if (stored) {
-        setUser(JSON.parse(stored) as UserSession);
-      }
-    } catch {
-      // Ignore corrupted localStorage values
-    } finally {
-      setHydrated(true);
-    }
-  }, []);
+  // Returns `undefined` during SSR so server & initial client render match without hydration errors
+  const storedUserId = useSyncExternalStore(
+    subscribeToUserId,
+    getStoredUserId,
+    () => undefined
+  );
 
   function handleSelectUser(next: UserSession) {
-    setUser(next);
-    window.localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    window.localStorage.setItem(SESSION_KEY, next.id);
+    window.dispatchEvent(new Event(SESSION_EVENT));
   }
 
   function handleSignOut() {
-    setUser(null);
     window.localStorage.removeItem(SESSION_KEY);
+    window.dispatchEvent(new Event(SESSION_EVENT));
   }
 
   if (!isSupabaseConfigured()) {
@@ -64,9 +71,11 @@ GROQ_API_KEY=gsk_your_free_groq_key`}
     );
   }
 
-  if (!hydrated) {
+  if (storedUserId === undefined) {
     return null;
   }
+
+  const user = ALL_ACCOUNTS.find((account) => account.id === storedUserId) ?? null;
 
   if (!user) {
     return <LoginScreen onLogin={handleSelectUser} />;
@@ -84,6 +93,7 @@ GROQ_API_KEY=gsk_your_free_groq_key`}
 
   return (
     <EmployeeDashboard
+      key={user.id}
       user={user}
       onSwitchUser={handleSelectUser}
       onSignOut={handleSignOut}

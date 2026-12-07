@@ -1,17 +1,11 @@
 "use client";
 
 import type { Review } from "@/lib/types";
-import { formatMonth } from "@/lib/scores";
+import { DIMENSIONS, formatMonth } from "@/lib/scores";
 
 interface ScoreChartProps {
   reviews: Review[];
 }
-
-const SERIES = [
-  { key: "output_quality", label: "Output Quality", color: "#18181B" },
-  { key: "attendance", label: "Attendance", color: "#0F766E" },
-  { key: "teamwork", label: "Teamwork", color: "#B45309" },
-] as const;
 
 export function ScoreChart({ reviews }: ScoreChartProps) {
   // Show up to the latest 6 reviews in chronological order (oldest -> newest)
@@ -37,10 +31,8 @@ export function ScoreChart({ reviews }: ScoreChartProps) {
     return padLeft + (idx / (points.length - 1)) * plotW;
   };
 
-  const yFor = (score: number) => {
-    // Score 5 at top, 1 at bottom
-    return padTop + ((5 - score) / 4) * plotH;
-  };
+  // Score 5 at top, 1 at bottom
+  const yFor = (score: number) => padTop + ((5 - score) / 4) * plotH;
 
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-4">
@@ -49,13 +41,13 @@ export function ScoreChart({ reviews }: ScoreChartProps) {
           Score history (1–5)
         </h3>
         <div className="flex items-center gap-3.5 text-[11px] text-zinc-600">
-          {SERIES.map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-1.5">
+          {DIMENSIONS.map((series) => (
+            <span key={series.key} className="inline-flex items-center gap-1.5">
               <span
                 className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: s.color }}
+                style={{ backgroundColor: series.color }}
               />
-              {s.label}
+              {series.label}
             </span>
           ))}
         </div>
@@ -92,8 +84,8 @@ export function ScoreChart({ reviews }: ScoreChartProps) {
           );
         })}
 
-        {SERIES.map((series, sIdx) => {
-          // Slight vertical offset (+/- 1.2px) prevents identical scores from completely hiding each other
+        {DIMENSIONS.map((series, sIdx) => {
+          // Slight vertical offset (+/- 1.4px) keeps overlapping scores visible
           const jitter = (sIdx - 1) * 1.4;
           const coords = points.map((rev, i) => ({
             x: xFor(i),

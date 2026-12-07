@@ -1,15 +1,17 @@
 "use client";
 
-import { useState, useEffect, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Check, Loader2, AlertCircle } from "lucide-react";
 import type { Employee, Review, ReviewCheckResult } from "@/lib/types";
 import {
   DIMENSIONS,
   SCORE_LABELS,
+  formatDelta,
   formatMonth,
   formatShortDate,
   reviewAverage,
   scoreBadgeClass,
+  scoreDelta,
   type DimensionKey,
 } from "@/lib/scores";
 import { saveReview } from "@/lib/supabase";
@@ -18,7 +20,7 @@ interface ReviewEditorProps {
   employee: Employee;
   reviewMonth: string;
   existingReview: Review | null;
-  previousReviews: Review[];
+  employeeReviews: Review[];
   reviewerName: string;
   onSaved: (review: Review) => void;
 }
@@ -27,7 +29,7 @@ export function ReviewEditor({
   employee,
   reviewMonth,
   existingReview,
-  previousReviews,
+  employeeReviews,
   reviewerName,
   onSaved,
 }: ReviewEditorProps) {
@@ -45,22 +47,10 @@ export function ReviewEditor({
   const [checkResult, setCheckResult] = useState<ReviewCheckResult | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
 
-  // Reset draft whenever manager picks a different employee or month
-  useEffect(() => {
-    setScores({
-      output_quality: existingReview?.output_quality ?? null,
-      attendance: existingReview?.attendance ?? null,
-      teamwork: existingReview?.teamwork ?? null,
-    });
-    setComment(existingReview?.comment ?? "");
-    setSaveError(null);
-    setSavedAt(null);
-    setCheckResult(null);
-    setCheckError(null);
-  }, [employee.id, reviewMonth, existingReview]);
-
-  const priorMonthReview =
-    previousReviews.find((r) => r.review_month < reviewMonth) ?? null;
+  const priorReviews = [...employeeReviews]
+    .filter((r) => r.review_month < reviewMonth)
+    .sort((a, b) => b.review_month.localeCompare(a.review_month));
+  const priorMonthReview = priorReviews[0] ?? null;
 
   const allScored =
     scores.output_quality !== null &&
@@ -77,14 +67,43 @@ export function ReviewEditor({
 
   const prevAvg = priorMonthReview ? reviewAverage(priorMonthReview) : null;
   const draftDelta =
-    draftAvg !== null && prevAvg !== null
-      ? Math.round((draftAvg - prevAvg) * 10) / 10
-      : null;
+    draftAvg !== null && prevAvg !== null ? scoreDelta(draftAvg, prevAvg) : null;
 
   function setDimensionScore(key: DimensionKey, value: number) {
     setScores((prev) => ({ ...prev, [key]: value }));
     setCheckResult(null);
     setSavedAt(null);
+  }
+
+  function handleApplySuggestion() {
+    if (!checkResult?.suggestedComment) return;
+    setComment(checkResult.suggestedComment);
+    setSavedAt(null);
+    // Keep follow-up action visible if one was also suggested
+    setCheckResult(
+      checkResult.followUpAction
+        ? {
+            ...checkResult,
+            aligned: true,
+            alignmentNote: "Draft updated with suggested wording.",
+            suggestedComment: null,
+          }
+        : null
+    );
+  }
+
+  function handleAppendFollowUp() {
+    if (!checkResult?.followUpAction) return;
+    const action = checkResult.followUpAction;
+    setComment((prev) =>
+      prev.trim() ? `${prev.trim()} Next step: ${action}` : `Next step: ${action}`
+    );
+    setSavedAt(null);
+    setCheckResult(
+      checkResult.suggestedComment
+        ? { ...checkResult, followUpAction: null }
+        : null
+    );
   }
 
   async function handleRunCheck() {
@@ -104,16 +123,13 @@ export function ReviewEditor({
             teamwork: scores.teamwork,
           },
           comment: comment.trim(),
-          recentReviews: previousReviews
-            .filter((r) => r.review_month < reviewMonth)
-            .slice(0, 3)
-            .map((r) => ({
-              review_month: r.review_month,
-              output_quality: r.output_quality,
-              attendance: r.attendance,
-              teamwork: r.teamwork,
-              comment: r.comment,
-            })),
+          recentReviews: priorReviews.slice(0, 3).map((r) => ({
+            review_month: r.review_month,
+            output_quality: r.output_quality,
+            attendance: r.attendance,
+            teamwork: r.teamwork,
+            comment: r.comment,
+          })),
         }),
       });
       const data = (await res.json()) as ReviewCheckResult & { error?: string };
@@ -184,7 +200,7 @@ export function ReviewEditor({
                   draftDelta > 0 ? "text-emerald-700" : "text-rose-700"
                 }`}
               >
-                {draftDelta > 0 ? `+${draftDelta.toFixed(1)}` : draftDelta.toFixed(1)}
+                {formatDelta(draftDelta)}
               </span>
             )}
             <span
@@ -205,9 +221,12 @@ export function ReviewEditor({
           return (
             <div key={dim.key}>
               <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                <label className="text-xs font-medium text-zinc-800">
+                <span
+                  id={`dim-label-${dim.key}`}
+                  className="text-xs font-medium text-zinc-800"
+                >
                   {dim.label}
-                </label>
+                </span>
                 <div className="flex items-center gap-2 text-[11px]">
                   {current !== null && (
                     <span className="text-zinc-600">{SCORE_LABELS[current]}</span>
@@ -220,7 +239,11 @@ export function ReviewEditor({
                 </div>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
+              <div
+                role="group"
+                aria-labelledby={`dim-label-${dim.key}`}
+                className="grid grid-cols-5 gap-1.5"
+              >
                 {[1, 2, 3, 4, 5].map((value) => {
                   const selected = current === value;
                   return (
@@ -308,10 +331,7 @@ export function ReviewEditor({
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setComment(checkResult.suggestedComment!);
-                    setCheckResult(null);
-                  }}
+                  onClick={handleApplySuggestion}
                   className="text-[11px] font-medium text-teal-800 hover:underline"
                 >
                   Use this wording
@@ -331,13 +351,7 @@ export function ReviewEditor({
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setComment((prev) =>
-                      prev.trim()
-                        ? `${prev.trim()} Next step: ${checkResult.followUpAction}`
-                        : `Next step: ${checkResult.followUpAction}`
-                    );
-                  }}
+                  onClick={handleAppendFollowUp}
                   className="text-[11px] font-medium text-teal-800 hover:underline"
                 >
                   Append to note

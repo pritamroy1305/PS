@@ -52,3 +52,8 @@ export interface TeamAskResult {
   answer: string;
   mentionedEmployeeIds: string[];
 }
+
+export interface TrendSummaryResult {
+  summary: string;
+  monthsCovered: number;
+}

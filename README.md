@@ -2,7 +2,7 @@
 
 Internal monthly performance check-in tool for a 20-person team at Crystal Group.
 
-Built with Next.js (App Router), TypeScript, Tailwind CSS, Supabase (Postgres), and Groq (`llama-3.3-70b-versatile`) for server-side AI features.
+Built with Next.js (App Router), TypeScript, Tailwind CSS, Supabase (Postgres), and Groq (`openai/gpt-oss-120b`) for server-side AI features.
 
 ## Features
 

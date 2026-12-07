@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
-import { callGroq } from "@/lib/groq";
+import { callGroq, errorStatus, readJsonBody } from "@/lib/groq";
 import { getSupabase } from "@/lib/supabase";
 import { reviewAverage } from "@/lib/scores";
-import type { Employee, Review } from "@/lib/types";
-
-interface TrendBody {
-  employeeId?: string;
-  viewerRole?: "manager" | "employee";
-}
+import type { Employee, Review, TrendSummaryResult } from "@/lib/types";
 
 export async function POST(request: Request) {
   try {
-    const body = (await request.json()) as TrendBody;
-    const { employeeId, viewerRole = "manager" } = body;
+    const body = await readJsonBody(request);
+    if (!body) {
+      return NextResponse.json({ error: "Invalid JSON request body." }, { status: 400 });
+    }
+
+    const employeeId =
+      typeof body.employeeId === "string" ? body.employeeId.trim() : "";
+    const viewerRole = body.viewerRole === "employee" ? "employee" : "manager";
 
     if (!employeeId) {
       return NextResponse.json({ error: "employeeId is required." }, { status: 400 });
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
 
     const [{ data: employee, error: empErr }, { data: reviews, error: revErr }] =
       await Promise.all([
-        supabase.from("employees").select("*").eq("id", employeeId).single(),
+        supabase.from("employees").select("*").eq("id", employeeId).maybeSingle(),
         supabase
           .from("reviews")
           .select("*")
@@ -31,31 +32,31 @@ export async function POST(request: Request) {
           .limit(4),
       ]);
 
-    if (empErr || !employee) {
-      return NextResponse.json(
-        { error: empErr?.message || "Employee not found." },
-        { status: 404 }
-      );
+    if (empErr) {
+      return NextResponse.json({ error: empErr.message }, { status: 500 });
     }
-
+    if (!employee) {
+      return NextResponse.json({ error: "Employee not found." }, { status: 404 });
+    }
     if (revErr) {
       return NextResponse.json({ error: revErr.message }, { status: 500 });
     }
 
     const typedEmployee = employee as Employee;
-    const recent = ((reviews ?? []) as Review[]).reverse(); // chronological order
+    const recent = ((reviews ?? []) as Review[]).reverse(); // oldest -> newest
 
     if (recent.length === 0) {
-      return NextResponse.json({
+      const emptyResult: TrendSummaryResult = {
         summary: "No monthly check-ins have been recorded yet.",
         monthsCovered: 0,
-      });
+      };
+      return NextResponse.json(emptyResult);
     }
 
     const lines = recent
       .map(
         (r) =>
-          `${r.review_month}: Output ${r.output_quality}/5, Attendance ${r.attendance}/5, Teamwork ${r.teamwork}/5 (avg ${reviewAverage(r)}) — "${r.comment}"`
+          `${r.review_month}: Output ${r.output_quality}/5, Attendance ${r.attendance}/5, Teamwork ${r.teamwork}/5 (avg ${reviewAverage(r)}) — "${r.comment.replace(/\s+/g, " ")}"`
       )
       .join("\n");
 
@@ -79,12 +80,13 @@ ${lines}`;
       maxTokens: 240,
     });
 
-    return NextResponse.json({
+    const result: TrendSummaryResult = {
       summary,
       monthsCovered: recent.length,
-    });
+    };
+    return NextResponse.json(result);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to summarize trend.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: errorStatus(err) });
   }
 }

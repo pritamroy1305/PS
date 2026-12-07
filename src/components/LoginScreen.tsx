@@ -17,7 +17,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
   const [email, setEmail] = useState(MANAGER_ACCOUNT.email);
   const [password, setPassword] = useState(DEMO_PASSWORD);
   const [error, setError] = useState<string | null>(null);
-  const [pickedEmployeeId, setPickedEmployeeId] = useState(EMPLOYEE_ACCOUNTS[1].id); // Meera Nair
+  const [pickedEmployeeId, setPickedEmployeeId] = useState(
+    () => EMPLOYEE_ACCOUNTS.find((e) => e.id === "emp-02")?.id ?? EMPLOYEE_ACCOUNTS[0].id
+  );
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -72,7 +74,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
               </label>
               <input
                 id="login-email"
+                name="email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -90,7 +94,9 @@ export function LoginScreen({ onLogin }: LoginScreenProps) {
               </label>
               <input
                 id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
