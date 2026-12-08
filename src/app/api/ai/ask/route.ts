@@ -10,6 +10,8 @@ import {
 } from "@/lib/scores";
 import type { Employee, Review, TeamAskResult } from "@/lib/types";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request) {
   try {
     const body = await readJsonBody(request);

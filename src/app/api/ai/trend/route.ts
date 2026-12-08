@@ -4,6 +4,8 @@ import { getSupabase } from "@/lib/supabase";
 import { reviewAverage } from "@/lib/scores";
 import type { Employee, Review, TrendSummaryResult } from "@/lib/types";
 
+export const maxDuration = 30;
+
 export async function POST(request: Request) {
   try {
     const body = await readJsonBody(request);

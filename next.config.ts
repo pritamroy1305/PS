@@ -4,10 +4,14 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: __dirname,
   },
-  experimental: {
-    // Avoids loopback IPC EACCES errors on Windows during Turbopack PostCSS builds
-    turbopackPluginRuntimeStrategy: "workerThreads",
-  },
+  ...(process.platform === "win32"
+    ? {
+        experimental: {
+          // Avoids loopback IPC EACCES errors on Windows during Turbopack PostCSS builds
+          turbopackPluginRuntimeStrategy: "workerThreads" as const,
+        },
+      }
+    : {}),
 };
 
 export default nextConfig;

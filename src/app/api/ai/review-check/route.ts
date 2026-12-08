@@ -3,6 +3,8 @@ import { callGroqJson, errorStatus, readJsonBody } from "@/lib/groq";
 import { reviewAverage, scoreDelta } from "@/lib/scores";
 import type { ReviewCheckResult } from "@/lib/types";
 
+export const maxDuration = 30;
+
 interface PriorReviewInput {
   review_month: string;
   output_quality: number;
